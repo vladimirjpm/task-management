@@ -1,0 +1,19 @@
+# Секреты — НИКОГДА не коммитить
+.env
+*.env.local
+
+# Build output
+**/bin/
+**/obj/
+
+# Visual Studio
+.vs/
+**/*.user
+**/*.suo
+
+# Rider
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db

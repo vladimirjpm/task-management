@@ -1,0 +1,70 @@
+services:
+
+  # ── API ────────────────────────────────────────────────────────────────────
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: taskmanagement-api
+    ports:
+      - "5000:8080"        # Windows:5000 → контейнер:8080 (Kestrel)
+    environment:
+      # Переменные окружения перекрывают appsettings.json
+      # .NET: IConfiguration читает env vars с приоритетом выше appsettings
+      - ASPNETCORE_ENVIRONMENT=Docker
+      - Redis__ConnectionString=redis:6379
+      # PostgreSQL connection string — пригодится когда добавим EF Core
+      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=taskmanagement;Username=postgres;Password=${POSTGRES_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy   # ждём пока Postgres реально готов принимать соединения
+      redis:
+        condition: service_healthy
+    networks:
+      - taskmanagement-net
+    restart: unless-stopped
+
+  # ── PostgreSQL ─────────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine         # alpine — минимальный образ (~80MB)
+    container_name: taskmanagement-postgres
+    environment:
+      POSTGRES_DB: taskmanagement
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "5432:5432"                   # для подключения из pgAdmin / Rider на хосте
+    volumes:
+      - postgres-data:/var/lib/postgresql/data  # данные живут между перезапусками
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d taskmanagement"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - taskmanagement-net
+    restart: unless-stopped
+
+  # ── Redis ──────────────────────────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: taskmanagement-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - taskmanagement-net
+    restart: unless-stopped
+
+# ── Именованные тома (данные живут вне контейнеров) ───────────────────────
+volumes:
+  postgres-data:
+
+# ── Изолированная сеть для сервисов ────────────────────────────────────────
+networks:
+  taskmanagement-net:
+    driver: bridge
